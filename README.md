@@ -78,3 +78,36 @@ npm run dev
   `frontend/src/domain/<模块>.ts`，用于承载业务逻辑。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 避难场所状态协议与名额核验
+
+交接部署时旧服务和新服务并行，场所状态在两套说法之间容易对不上。当前实现：
+
+- **中文业务状态是唯一事实**：`status` / `场所状态` 保留原文；筛选、导出和旧版登记
+  只按中文状态走，换码不会改变旧筛选命中的场所。
+- **新协议码只做派生**：`status_code`（`shelter:draft|preparing|active|closed`）、
+  `status_protocol`（`v2`）、`status_basis`（原文 + 来源 + 记录时间 + 核验结论）。
+- **去重与保留依据**：同一来源的重复状态记录只记一次；原文不一致、旧系统自造状态
+  （如「筹备中」）或主记录与历史记录矛盾时，**不换码**，标为「待核/矛盾」并保留全部依据。
+- **回原记录补核**：`POST /api/shelter-protocol/reverify/{id}` 必须带 `status`、
+  `basis`、`operator`；旧结论标为「已取代」但仍留在依据里。
+- **名额核验**：`实际空床 = 容纳人数 - 有效入住家庭人数 - 其他占用床位`。
+  未核验/矛盾/非「已启用」的场所不对新家庭确认空床；同一家庭的重复补录（迟到补录、
+  换了来源）沿用原名额，不重复占床；核验通过后同步写回旧版「已安置人数」。
+- **关场约束**：仍有有效入住家庭时不能直接关场，需先经
+  `POST /api/shelter-protocol/release/{id}` 办理转出/释放占用并记录依据。
+
+相关接口：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/shelter-protocol/status` | 协议版本与逐场所核验概况 |
+| POST | `/api/shelter-protocol/migrate` | 迁移全部场所（重复调用幂等） |
+| GET | `/api/shelter-protocol/ledger/{id}` | 场所依据、床位账、有效入住家庭 |
+| POST | `/api/shelter-protocol/reverify/{id}` | 回原记录补核后重新换码 |
+| POST | `/api/shelter-protocol/admit` | 名额核验联合入场核验 |
+| POST | `/api/shelter-protocol/release/{id}` | 关场前家庭转出/释放占用 |
+
+安置记录原有「确认供给」入口也接受新家庭申请：
+`POST /api/affiliate/{id}/actions`，请求体带 `applicant`（家庭名称、人数、来源）
+和 `operator`，核验不通过时保持原状态。

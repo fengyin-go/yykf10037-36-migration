@@ -6,6 +6,10 @@ from typing import Any
 from app.store import store
 
 
+class ServiceValidationError(ValueError):
+    """业务校验未通过；消息直接回给前端，路由层不再拼接。"""
+
+
 class BaseModuleService:
     MODULE = ""
     ENTITY = ""
@@ -46,7 +50,7 @@ class BaseModuleService:
     def create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
         missing = [
             field for field in self.REQUIRED_FIELDS
-            if not str(values.get(field) or "").strip()
+            if values.get(field) is None or str(values.get(field)).strip() == ""
         ]
         if missing:
             return None, missing

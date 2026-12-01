@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.protocols.shelter_status import apply_status_protocol
 from app.store import store
 
 
@@ -124,8 +125,11 @@ def on_warning_published(warning_id: int) -> dict[str, Any]:
     for shelter in store.rows("shelter"):
         if shelter.get("disaster_event_id") == disaster_id and shelter.get("status") == "草稿":
             shelter["status"] = "待准备"
+            shelter["场所状态"] = "待准备"
             shelter["pending"] = True
             shelter["warning_id"] = warning_id
+            # 中文状态变了，协议码必须同步重算，否则新协议还停在"草稿"。
+            apply_status_protocol(shelter)
             affected += 1
 
     return {"affected_shelters": affected, "预警编号": warning.get("预警编号")}

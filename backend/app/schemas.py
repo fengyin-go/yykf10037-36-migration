@@ -29,3 +29,12 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 安置记录的「确认供给」可携带新家庭申请，由名额核验联决定是否确认空床。
+    applicant: dict[str, Any] | None = None
+    operator: str | None = None
+
+
+class ReverifyPayload(BaseModel):
+    status: str
+    basis: str
+    operator: str
